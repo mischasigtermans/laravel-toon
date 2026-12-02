@@ -1,9 +1,13 @@
 {
     "name": "mischasigtermans/laravel-toon",
-    "description": "Token-Oriented Object Notation encoder/decoder for Laravel with intelligent nested object handling",
+    "description": "Laravel TOON: send data to LLMs and MCP clients in about half the tokens of JSON. Passes the TOON v4.1 spec test suite.",
     "keywords": [
         "laravel",
         "toon",
+        "laravel-toon",
+        "token-oriented-object-notation",
+        "prompt",
+        "openai",
         "token-optimization",
         "ai",
         "llm",

@@ -3,7 +3,7 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 [![Total Downloads](https://img.shields.io/packagist/dt/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 
-[TOON](https://toonformat.dev/) for Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.1 spec](https://github.com/toon-format/spec/blob/main/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
+Laravel TOON brings [TOON](https://toonformat.dev/) to Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.1 spec](https://github.com/toon-format/spec/blob/main/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
 
 Building with [Laravel for Rust](https://laravel.com/rust)? [laravel-toon-rust](https://github.com/mischasigtermans/laravel-toon-rust) writes the same TOON.
 
