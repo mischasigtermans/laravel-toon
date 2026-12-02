@@ -3,11 +3,13 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 [![Total Downloads](https://img.shields.io/packagist/dt/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 
-The most complete [TOON](https://toonformat.dev/) implementation for Laravel, with full [TOON v4.1 specification](https://github.com/toon-format/spec/blob/main/SPEC.md) compliance. Listed as [official Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
+[TOON](https://toonformat.dev/) for Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.1 spec](https://github.com/toon-format/spec/blob/main/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
 
-TOON (Token-Oriented Object Notation) is a compact, YAML-like format designed to reduce token usage when sending data to LLMs. This package achieves **~50% token reduction** compared to JSON while maintaining full round-trip fidelity, backed by the official spec test suite.
+Building with [Laravel for Rust](https://laravel.com/rust)? [laravel-toon-rust](https://github.com/mischasigtermans/laravel-toon-rust) writes the same TOON.
 
 ## Installation
+
+Requires PHP 8.2 and Laravel 12 or 13.
 
 ```bash
 composer require mischasigtermans/laravel-toon
@@ -15,7 +17,7 @@ composer require mischasigtermans/laravel-toon
 
 Upgrading from 1.x? The [2.0.0 changelog](CHANGELOG.md#200---2026-11-09) says what changes and how to migrate.
 
-## Quick Start
+## Usage
 
 ```php
 use MischaSigtermans\Toon\Facades\Toon;
@@ -27,70 +29,45 @@ $data = [
     ],
 ];
 
-// Encode to TOON
 $toon = Toon::encode($data);
+// users[2]{id,name,active}:
+//   1,Alice,true
+//   2,Bob,false
 
-// Decode back to array
-$original = Toon::decode($toon);
+$data = Toon::decode($toon);
 ```
 
-**Output:**
-```
-users[2]{id,name,active}:
-  1,Alice,true
-  2,Bob,false
-```
-
-### Global Helper Functions
-
-For convenience, global helper functions are available:
+The `toon_encode()` and `toon_decode()` helpers do the same. Collections and Eloquent models have `toToon()`:
 
 ```php
-// Encode to TOON
-$toon = toon_encode($data);
-
-// Decode back to array
-$original = toon_decode($toon);
+$toon = collect($rows)->toToon();
+$toon = User::find(1)->toToon();
 ```
 
-### Collection Macro: `toToon`
-
-You can convert any Laravel collection directly to TOON format with the built-in `toToon` macro:
+`diff` measures the saving, and `only` encodes the keys you name:
 
 ```php
-$collection = collect([
-    ['id' => 1, 'name' => 'Alice'],
-    ['id' => 2, 'name' => 'Bob'],
-]);
-$toon = $collection->toToon();
+Toon::diff($data);
+// ['json_chars' => 12500, 'toon_chars' => 5200, 'saved_chars' => 7300, 'savings_percent' => 58.4]
+
+Toon::only(User::all()->toArray(), ['id', 'name']);
 ```
 
-**Output:**
-```
-[2]{id,name}:
-  1,Alice
-  2,Bob
-```
-
-### Eloquent Model: `toToon`
-
-Eloquent models have a `toToon` method, similar to `toJson` and `toArray`:
+Return TOON from an MCP tool, or from a route a client asks TOON of:
 
 ```php
-$user = User::find(1);
-$toon = $user->toToon();
+return response(Toon::encode($users->toArray()))
+    ->header('Content-Type', 'text/toon; charset=utf-8');
 ```
 
-## Why TOON?
+## What it saves
 
-When building MCP servers or LLM-powered applications, every token counts. JSON's verbosity wastes context window space with repeated keys and structural characters.
+The field names of a table are written once, so the saving grows with the rows:
 
-**JSON (124 bytes):**
 ```json
 {"users":[{"id":1,"name":"Alice","role":"admin"},{"id":2,"name":"Bob","role":"user"},{"id":3,"name":"Carol","role":"user"}]}
 ```
 
-**TOON (67 bytes), 46% smaller:**
 ```
 users[3]{id,name,role}:
   1,Alice,admin
@@ -98,140 +75,35 @@ users[3]{id,name,role}:
   3,Carol,user
 ```
 
-The field names are written once, so the saving grows with the row count: 56% at 10 rows, 59% at 50.
+That's 124 bytes as JSON and 67 as TOON, 46% smaller. At 10 rows it's 56%, at 50 it's 59%. In a production application, 50 to 1000 records of real data came out 53% to 54% smaller.
 
-## Benchmarks
+## The format
 
-For a typical paginated API response (50 records):
-- **JSON**: ~7,597 tokens
-- **TOON**: ~3,586 tokens
-- **Saved**: ~4,000 tokens per request
-
-Real-world benchmarks from a production application with 17,000+ records:
-
-| Data Type | JSON | TOON | Savings |
-|-----------|------|------|---------|
-| 50 records | 30,389 bytes | 14,343 bytes | **53%** |
-| 100 records | 60,856 bytes | 28,498 bytes | **53%** |
-| 500 records | 303,549 bytes | 140,154 bytes | **54%** |
-| 1,000 records | 604,408 bytes | 277,614 bytes | **54%** |
-
-## Features
-
-### Tabular Format
-
-Arrays of uniform objects are encoded as compact tables:
+Arrays of objects with the same keys become a table. Nested objects that share a shape stay in the table as a field group:
 
 ```php
-$data = [
-    ['id' => 1, 'name' => 'Alice', 'role' => 'admin'],
-    ['id' => 2, 'name' => 'Bob', 'role' => 'user'],
-];
-
-$toon = Toon::encode($data);
-// [2]{id,name,role}:
-//   1,Alice,admin
-//   2,Bob,user
-```
-
-### Nested Field Groups
-
-Nested objects that share one shape stay in the table. The header describes the nesting, rows stay flat:
-
-```php
-$data = [
+Toon::encode([
     ['id' => 1, 'author' => ['name' => 'Jane', 'email' => 'jane@example.com']],
     ['id' => 2, 'author' => ['name' => 'John', 'email' => 'john@example.com']],
-];
-
-$toon = Toon::encode($data);
+]);
 // [2]{id,author{name,email}}:
 //   1,Jane,jane@example.com
 //   2,John,john@example.com
 ```
 
-Groups nest to any depth. Keys containing dots stay literal keys.
-
-### Keyed Tables
-
-Objects whose values are uniform objects collapse into a table whose rows carry their own keys:
+An object of objects with the same keys becomes a keyed table:
 
 ```php
-$data = [
-    'servers' => [
-        'alpha' => ['host' => 'a.example.com', 'port' => 8080],
-        'beta' => ['host' => 'b.example.com', 'port' => 9090],
-    ],
-];
-
-$toon = Toon::encode($data);
+Toon::encode(['servers' => [
+    'alpha' => ['host' => 'a.example.com', 'port' => 8080],
+    'beta' => ['host' => 'b.example.com', 'port' => 9090],
+]]);
 // servers[2:]{host,port}:
 //   alpha: a.example.com,8080
 //   beta: b.example.com,9090
 ```
 
-### List Format
-
-Arrays whose objects differ in shape use list format:
-
-```php
-$data = [
-    ['id' => 1, 'author' => ['name' => 'Jane']],
-    ['id' => 2, 'author' => ['name' => 'John', 'email' => 'john@example.com']],
-];
-
-$toon = Toon::encode($data);
-// [2]:
-//   - id: 1
-//     author:
-//       name: Jane
-//   - id: 2
-//     author:
-//       name: John
-//       email: john@example.com
-```
-
-### Comments
-
-The decoder skips full-line comments. The encoder never emits them.
-
-```php
-Toon::decode("# Weekly export\nusers[1]{id,name}:\n  1,Alice");
-// ['users' => [['id' => 1, 'name' => 'Alice']]]
-```
-
-### Type Preservation
-
-All scalar types are preserved through encode/decode:
-
-```php
-$data = [
-    'count' => 42,
-    'price' => 19.99,
-    'active' => true,
-    'deleted' => false,
-    'notes' => null,
-];
-
-$decoded = Toon::decode(Toon::encode($data));
-// Types are preserved: int, float, bool, null
-```
-
-### String Quoting (Spec-Compliant)
-
-Strings containing special characters are automatically quoted per the TOON spec:
-
-```php
-$data = ['message' => 'Hello, World: How are you?'];
-$toon = Toon::encode($data);
-// message: "Hello, World: How are you?"
-
-$data = ['text' => "Line 1\nLine 2"];
-$toon = Toon::encode($data);
-// text: "Line 1\nLine 2"
-```
-
-Safe strings (alphanumeric, underscores, dots) remain unquoted for minimal overhead.
+Arrays whose objects differ use list form, and arrays of scalars stay on one line. Strings with special characters are quoted, so `Hello, World: How are you?` reads back as written. Integers, floats, booleans and `null` keep their type through a round trip, and the decoder skips `#` comment lines.
 
 ## Configuration
 
@@ -241,171 +113,34 @@ Publish the config file:
 php artisan vendor:publish --tag=toon-config
 ```
 
-### Basic Options
+| Option | Default | What it does |
+|---|---|---|
+| `min_rows_for_table` | `1` | Arrays with fewer rows use list form. Above 1 the output no longer conforms to the spec. |
+| `indent` | `2` | Spaces per indentation level. |
+| `delimiter` | `','` | `','`, `"\t"` or `'|'` between values. Tab and pipe save quoting when values hold commas. |
+| `strict` | `true` | Decoding throws on length and width mismatches, malformed headers, duplicate keys and indentation errors. |
+| `omit` | `[]` | Leave `'null'` values, `'empty'` strings, `'false'`, or `'all'` three out of objects. Table cells keep them. |
+| `omit_keys` | `[]` | Keys to leave out at every depth, such as `created_at`. |
+| `key_aliases` | `[]` | Shorter names for keys, such as `'description' => 'desc'`. |
+| `date_format` | `null` | A PHP date format for dates and ISO 8601 strings, such as `'Y-m-d'`. |
+| `truncate_strings` | `null` | The most characters a string keeps, followed by `...`. |
+| `number_precision` | `null` | The most decimal places a float keeps. |
 
-```php
-// config/toon.php
-return [
-    // Arrays with fewer items use list format instead of tables
-    'min_rows_for_table' => 1,
+## Notes
 
-    // Delimiter for array values: ',' (default), '\t' (tab), or '|' (pipe)
-    'delimiter' => ',',
-
-    // Strict mode for decoding (throws on malformed input)
-    'strict' => true,
-];
-```
-
-### Token-Saving Options
-
-```php
-return [
-    // Omit values to save tokens: 'null', 'empty', 'false', or 'all'
-    'omit' => ['null', 'empty'],
-
-    // Always skip these keys
-    'omit_keys' => ['created_at', 'updated_at'],
-
-    // Shorten verbose keys
-    'key_aliases' => [
-        'description' => 'desc',
-        'organization_id' => 'org_id',
-    ],
-];
-```
-
-### Value Transformation
-
-```php
-return [
-    // Format dates (DateTime objects and ISO strings)
-    'date_format' => 'Y-m-d',
-
-    // Truncate long strings (adds ... suffix)
-    'truncate_strings' => 100,
-
-    // Limit decimal places for floats
-    'number_precision' => 2,
-];
-```
-
-## Utility Methods
-
-### Measure Savings
-
-```php
-$data = User::with('roles')->get()->toArray();
-
-$diff = Toon::diff($data);
-// [
-//     'json_chars' => 12500,
-//     'toon_chars' => 5200,
-//     'saved_chars' => 7300,
-//     'savings_percent' => 58.4,
-// ]
-```
-
-### Encode Specific Keys Only
-
-```php
-$users = User::all()->toArray();
-
-// Only include id and name, exclude email, password, etc.
-$toon = Toon::only($users, ['id', 'name']);
-```
-
-## Use Cases
-
-### MCP Servers
-
-Reduce token usage when returning data from MCP tool calls:
-
-```php
-public function handle(): string
-{
-    $users = User::with('roles')->limit(100)->get();
-
-    return Toon::encode([
-        'count' => $users->count(),
-        'users' => $users->toArray(),
-    ]);
-}
-```
-
-### LLM Context
-
-Pack more data into your context window:
-
-```php
-$context = Toon::encode([
-    'conversation' => $messages,
-    'user_profile' => $user->toArray(),
-    'recent_orders' => $orders->toArray(),
-]);
-
-$response = $llm->chat([
-    ['role' => 'system', 'content' => "Context:\n{$context}"],
-    ['role' => 'user', 'content' => $question],
-]);
-```
-
-### API Responses
-
-Optional TOON responses for token-conscious clients:
-
-```php
-public function index(Request $request)
-{
-    $data = Product::paginate()->toArray();
-
-    if ($request->header('Accept') === 'application/toon') {
-        return response(Toon::encode($data))
-            ->header('Content-Type', 'application/toon');
-    }
-
-    return response()->json($data);
-}
-```
-
-## Spec Compliance
-
-Targets `toon-spec: 4.1`.
-
-This package implements the [TOON v4.1 specification](https://github.com/toon-format/spec/blob/main/SPEC.md) and passes the official specification test suite. Key compliance features:
-
-- **String quoting**: Safe strings unquoted, special characters properly escaped (`\n`, `\r`, `\t`, `\"`, `\\`, `\uXXXX`)
-- **Delimiter support**: Comma (default), tab, and pipe delimiters
-- **Tabular format**: Compact tables for arrays of uniform objects, with nested field groups (`[N]{id,author{name}}:`)
-- **Keyed tables**: Objects of uniform objects (`key[N:]{fields}:`)
-- **List format**: Arrays of non-uniform objects (`[N]:` with `- field:` items)
-- **Inline arrays**: Primitive arrays on a single line (`key[N]: a,b,c`)
-- **Comments**: Full-line `#` comments are skipped when decoding
-- **Strict mode**: Optional validation during decoding
-
-Host-type mapping:
-
-- Objects decode to associative arrays. PHP casts integer-like keys (`"42"`) to `int`, and an empty object decodes to `[]`.
+- Objects decode to associative arrays. PHP casts integer-like keys, such as `"42"`, to `int`, and an empty object decodes to `[]`.
 - Integers beyond `PHP_INT_MAX` decode as `float`.
-- `DateTimeInterface` encodes as an ISO 8601 string, `BackedEnum` as its value, `Arrayable`, `Traversable` and `JsonSerializable` as their array form, `Stringable` as its string.
+- `DateTimeInterface` encodes as an ISO 8601 string, `BackedEnum` as its value, `Arrayable`, `Traversable` and `JsonSerializable` as their array form, and `Stringable` as its string.
 - In non-strict mode, each leading tab counts as one indentation level.
 
 ## Testing
 
 ```bash
+npm install
 composer test
 ```
 
-The test suite runs every fixture from the official [TOON spec test suite](https://github.com/toon-format/spec/tree/main/tests) plus the package's own feature tests. Install the fixtures with `npm install` first.
-
-## Requirements
-
-- PHP 8.2+
-- Laravel 12 or 13
-
-## Credits
-
-- [Mischa Sigtermans](https://github.com/mischasigtermans)
+`npm install` fetches the official spec fixtures, which the suite runs next to its own tests.
 
 ## License
 
