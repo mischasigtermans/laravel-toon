@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1] - 2026-12-03
+
+**Changed**
+- The README is shorter, and points to [laravel-toon-rust](https://github.com/mischasigtermans/laravel-toon-rust) for Laravel for Rust.
+- The Packagist description and keywords say what the package is: Laravel TOON.
+
 ## [2.0.0] - 2026-11-09
 
 Targets the [TOON v4.1 specification](https://toonformat.dev/guide/whats-new-in-v4.html). Nested objects stay in tables through nested field groups, and objects of uniform objects get a keyed table form. Encoder and decoder are rewritten against the spec and pass all 538 official fixtures.
