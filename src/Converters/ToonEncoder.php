@@ -66,6 +66,11 @@ class ToonEncoder
     {
         $toon = $this->encodeRoot($this->normalize($input));
 
+        // Unquoted, a decoder reads a leading U+FEFF as a byte-order mark and drops it.
+        if (str_starts_with($toon, "\u{FEFF}")) {
+            $toon = $this->quote($toon);
+        }
+
         if (! mb_check_encoding($toon, 'UTF-8')) {
             throw ToonException::invalidUtf8();
         }
@@ -423,15 +428,11 @@ class ToonEncoder
 
         $abs = abs($v);
 
-        if (floor($v) === $v && $abs < 1e21) {
-            return number_format($v, 0, '', '');
-        }
-
         // Shortest round-trip representation, then expanded out of exponent form when in the canonical range.
         $repr = var_export($v, true);
 
         if (! preg_match('/^(-?)(\d+)(?:\.(\d+))?E([+-]\d+)$/i', $repr, $m)) {
-            return $repr;
+            return str_ends_with($repr, '.0') ? substr($repr, 0, -2) : $repr;
         }
 
         [, $sign, $int, $frac, $exp] = $m;

@@ -1,6 +1,6 @@
 {
     "name": "mischasigtermans/laravel-toon",
-    "description": "Laravel TOON: send data to LLMs and MCP clients in about half the tokens of JSON. Passes the TOON v4.1 spec test suite.",
+    "description": "Laravel TOON: send data to LLMs and MCP clients in about half the tokens of JSON. Passes the TOON v4.4 spec test suite.",
     "keywords": [
         "laravel",
         "toon",

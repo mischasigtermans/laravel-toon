@@ -3,7 +3,7 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 [![Total Downloads](https://img.shields.io/packagist/dt/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 
-Laravel TOON brings [TOON](https://toonformat.dev/) to Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.1 spec](https://github.com/toon-format/spec/blob/main/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
+Laravel TOON brings [TOON](https://toonformat.dev/) to Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.4 spec](https://github.com/toon-format/spec/blob/v4.4.0/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
 
 Building with [Laravel for Rust](https://laravel.com/rust)? [laravel-toon-rust](https://github.com/mischasigtermans/laravel-toon-rust) writes the same TOON.
 
@@ -129,9 +129,10 @@ php artisan vendor:publish --tag=toon-config
 ## Notes
 
 - Objects decode to associative arrays. PHP casts integer-like keys, such as `"42"`, to `int`, and an empty object decodes to `[]`.
-- Integers beyond `PHP_INT_MAX` decode as `float`.
+- An object whose keys count up from `0` encodes as a list, since PHP can't tell the two apart as arrays.
+- Integers beyond `PHP_INT_MAX` decode as `float`, and numbers beyond the range of `float`, such as `1e400`, as `INF`.
 - `DateTimeInterface` encodes as an ISO 8601 string, `BackedEnum` as its value and any other enum as its name. `Arrayable`, `Traversable` and `JsonSerializable` encode as their array form, `Stringable` as its string, and any other object as its public properties.
-- In non-strict mode, each leading tab counts as one indentation level.
+- Non-strict mode accepts wrong lengths, duplicate keys (the last one wins), uneven or tab indentation, blank lines inside arrays, and a nested block that is indented too deep. Everything else still throws, such as a malformed header or a row with too few cells.
 
 ## Testing
 

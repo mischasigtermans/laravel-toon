@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use MischaSigtermans\Toon\Exceptions\ToonException;
 use MischaSigtermans\Toon\Facades\Toon;
 
 it('decodes simple key-value pairs', function () {
@@ -66,6 +67,12 @@ it('unescapes special characters from quoted strings', function () {
 
     expect($decoded['message'])->toBe('Hello, World: Test');
 });
+
+it('refuses input that is not valid UTF-8', function (bool $strict) {
+    config(['toon.strict' => $strict]);
+
+    expect(fn () => Toon::decode("name: \xff"))->toThrow(ToonException::class, 'UTF-8');
+})->with([true, false]);
 
 it('handles numeric values correctly', function () {
     $toon = "count: 42\nprice: 19.99";

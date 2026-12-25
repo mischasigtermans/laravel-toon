@@ -49,7 +49,8 @@ return [
     | - Malformed headers and duplicate keys
     | - Indentation errors and blank lines inside array blocks
     |
-    | Set to false for lenient parsing that ignores these issues.
+    | Set to false to accept wrong lengths, duplicate keys, uneven indentation
+    | and blank lines. Malformed headers and row widths still throw.
     |
     */
     'strict' => true,

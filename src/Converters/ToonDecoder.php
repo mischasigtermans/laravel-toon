@@ -31,6 +31,10 @@ class ToonDecoder
 
     public function decode(string $toon): mixed
     {
+        if (! mb_check_encoding($toon, 'UTF-8')) {
+            throw ToonException::invalidUtf8();
+        }
+
         $this->lines = $this->scan($toon);
         $this->pos = 0;
         $this->spans = [];
@@ -86,15 +90,24 @@ class ToonDecoder
                 continue;
             }
 
-            $tabs = strspn($content, "\t");
+            $tabs = 0;
 
-            if ($tabs > 0) {
+            if ($content[0] === "\t") {
                 if ($this->strict) {
                     throw ToonException::tabInIndentation();
                 }
 
-                // Non-strict mode counts each leading tab as one indentation level.
-                $content = substr($content, $tabs);
+                // Non-strict mode counts each tab in the indentation as one level.
+                $indentation = substr($raw, 0, strspn($raw, " \t"));
+                $content = substr($raw, strlen($indentation));
+                $tabs = substr_count($indentation, "\t");
+                $spaces = strlen($indentation) - $tabs;
+
+                if ($content === '') {
+                    $lines[] = null;
+
+                    continue;
+                }
             }
 
             if ($this->strict && $spaces % $this->indent !== 0) {
@@ -111,25 +124,27 @@ class ToonDecoder
     {
         $first = $this->lines[$this->pos];
 
-        if ($first['depth'] === 0) {
-            $header = $this->parseHeader($first['content']);
+        if ($first['depth'] > 0) {
+            throw ToonException::indentationJump($first['line']);
+        }
 
-            if ($header !== null && $header['key'] === null) {
-                $this->pos++;
-                $value = $header['keyed']
-                    ? $this->keyedBody($header, 1)
-                    : $this->arrayBody($header, 1);
-                $this->assertNoTrailingContent();
+        $header = $this->parseHeader($first['content']);
 
-                return $value;
-            }
+        if ($header !== null && $header['key'] === null) {
+            $this->pos++;
+            $value = $header['keyed']
+                ? $this->keyedBody($header, 1)
+                : $this->arrayBody($header, 1);
+            $this->assertNoTrailingContent();
 
-            if ($first['content'] === '[]') {
-                $this->pos++;
-                $this->assertNoTrailingContent();
+            return $value;
+        }
 
-                return [];
-            }
+        if ($first['content'] === '[]') {
+            $this->pos++;
+            $this->assertNoTrailingContent();
+
+            return [];
         }
 
         if ($this->countContentLines() === 1 && $this->findUnquoted($first['content'], ':') === null) {
@@ -148,7 +163,7 @@ class ToonDecoder
     {
         $this->skipBlank();
 
-        if ($this->strict && $this->pos < count($this->lines)) {
+        if ($this->pos < count($this->lines)) {
             throw ToonException::trailingContent($this->lines[$this->pos]['line']);
         }
     }
@@ -176,16 +191,14 @@ class ToonDecoder
 
         if ($header !== null) {
             if ($header['key'] === null) {
-                if ($this->strict) {
-                    throw ToonException::misplacedHeader();
-                }
-            } else {
-                $value = $header['keyed']
-                    ? $this->keyedBody($header, $contentDepth)
-                    : $this->arrayBody($header, $contentDepth);
-
-                return [$header['key'], $value];
+                throw ToonException::misplacedHeader();
             }
+
+            $value = $header['keyed']
+                ? $this->keyedBody($header, $contentDepth)
+                : $this->arrayBody($header, $contentDepth);
+
+            return [$header['key'], $value];
         }
 
         $colon = $this->findUnquoted($content, ':');
@@ -206,24 +219,48 @@ class ToonDecoder
 
     protected function nestedObject(int $contentDepth): array
     {
-        $next = $this->peek();
-
-        if ($next === null || $next['depth'] < $contentDepth) {
-            return [];
-        }
-
-        if ($next['depth'] > $contentDepth) {
-            if ($this->strict) {
-                throw ToonException::indentationJump($next['line']);
-            }
-
-            $contentDepth = $next['depth'];
-        }
+        $this->openScope($contentDepth);
 
         $object = [];
         $this->objectFields($object, $contentDepth);
 
         return $object;
+    }
+
+    /**
+     * Non-strict mode accepts a scope whose first line is indented too deep, and reads
+     * the whole scope as if it stood at $depth.
+     */
+    protected function openScope(int $depth): void
+    {
+        $first = $this->peek();
+
+        if ($first === null || $first['depth'] <= $depth) {
+            return;
+        }
+
+        if ($this->strict) {
+            throw ToonException::indentationJump($first['line']);
+        }
+
+        for ($i = $this->pos; $i < count($this->lines); $i++) {
+            $line = $this->lines[$i];
+
+            if ($line === null) {
+                continue;
+            }
+
+            if ($line['depth'] < $depth) {
+                return;
+            }
+
+            if ($line['depth'] < $first['depth']) {
+                throw ToonException::indentationJump($line['line']);
+            }
+
+            $line['depth'] -= $first['depth'] - $depth;
+            $this->lines[$i] = $line;
+        }
     }
 
     /**
@@ -251,6 +288,8 @@ class ToonDecoder
 
     protected function tabularRows(array $header, int $depth): array
     {
+        $this->openScope($depth);
+
         $rows = [];
         $start = null;
 
@@ -276,6 +315,8 @@ class ToonDecoder
 
     protected function keyedBody(array $header, int $depth): array
     {
+        $this->openScope($depth);
+
         $object = [];
         $count = 0;
         $start = null;
@@ -284,13 +325,7 @@ class ToonDecoder
             $colon = $this->findUnquoted($line['content'], ':');
 
             if ($colon === null) {
-                if ($this->strict) {
-                    throw ToonException::missingSyntax('colon in keyed entry row');
-                }
-
-                $this->pos++;
-
-                continue;
+                throw ToonException::missingSyntax('colon in keyed entry row');
             }
 
             $start ??= $this->pos;
@@ -310,6 +345,8 @@ class ToonDecoder
 
     protected function listItems(array $header, int $depth): array
     {
+        $this->openScope($depth);
+
         $items = [];
         $start = null;
 
@@ -344,9 +381,7 @@ class ToonDecoder
                 return $this->arrayBody($header, $depth + 1);
             }
 
-            if ($this->strict) {
-                throw ToonException::misplacedHeader();
-            }
+            throw ToonException::misplacedHeader();
         }
 
         if ($header === null && $this->findUnquoted($content, ':') === null) {
@@ -378,7 +413,7 @@ class ToonDecoder
     {
         $index = 0;
 
-        if ($this->strict && count($cells) !== $header['leaves']) {
+        if (count($cells) !== $header['leaves']) {
             throw ToonException::rowWidthMismatch($header['leaves'], count($cells));
         }
 
@@ -396,10 +431,7 @@ class ToonDecoder
                 continue;
             }
 
-            if (array_key_exists($index, $cells)) {
-                $object[$name] = $this->parsePrimitive($cells[$index]);
-            }
-
+            $object[$name] = $this->parsePrimitive($cells[$index]);
             $index++;
         }
 
@@ -418,45 +450,24 @@ class ToonDecoder
     }
 
     /**
-     * Parse an array or keyed header. Returns null when the line is not a header;
-     * throws in strict mode when it is a malformed one.
+     * Parse an array or keyed header. Returns null when the line is not a header.
      *
      * @return array{key: ?string, length: int, keyed: bool, delimiter: string, fields: ?array, inline: string, leaves: int}|null
      */
     protected function parseHeader(string $content): ?array
     {
-        $key = null;
+        $bracket = $this->findUnquoted($content, '[');
+        $colon = $this->findUnquoted($content, ':');
 
-        if ($content[0] === '"') {
-            $end = $this->closingQuote($content, 0);
-
-            if ($end === null || ($content[$end + 1] ?? '') !== '[') {
-                return null;
-            }
-
-            $key = $this->unescape(substr($content, 1, $end - 1));
-            $bracket = $end + 1;
-        } else {
-            $bracket = $this->findUnquoted($content, '[');
-            $colon = $this->findUnquoted($content, ':');
-
-            if ($bracket === null || $colon === null || $colon < $bracket) {
-                return null;
-            }
-
-            if ($bracket > 0) {
-                $key = substr($content, 0, $bracket);
-
-                if ($key !== rtrim($key, " \t")) {
-                    return $this->malformedHeader();
-                }
-            }
+        if ($bracket === null || $colon === null || $colon < $bracket) {
+            return null;
         }
 
+        $key = $bracket === 0 ? null : $this->headerName(substr($content, 0, $bracket));
         $close = strpos($content, ']', $bracket);
 
         if ($close === false || ! preg_match('/^(0|[1-9]\d*)(:)?([\t|])?$/', substr($content, $bracket + 1, $close - $bracket - 1), $m)) {
-            return $this->malformedHeader();
+            throw ToonException::malformedHeader();
         }
 
         $delimiter = ($m[3] ?? '') === '' ? ',' : $m[3];
@@ -466,24 +477,16 @@ class ToonDecoder
 
         if (($content[$pos] ?? '') === '{') {
             $fields = $this->parseFieldGroup($content, $pos, $delimiter);
-
-            if ($fields === null) {
-                return $this->malformedHeader();
-            }
         }
 
-        if (($content[$pos] ?? '') !== ':') {
-            return $this->malformedHeader();
-        }
-
-        if ($keyed && $fields === null) {
-            return $this->malformedHeader();
+        if (($content[$pos] ?? '') !== ':' || ($keyed && $fields === null)) {
+            throw ToonException::malformedHeader();
         }
 
         $inline = $this->trimSpaces(substr($content, $pos + 1));
 
         if ($fields !== null && $inline !== '') {
-            return $this->malformedHeader();
+            throw ToonException::malformedHeader();
         }
 
         return [
@@ -497,59 +500,51 @@ class ToonDecoder
         ];
     }
 
-    protected function malformedHeader(): null
+    /**
+     * A key or field name that a bracket or brace follows directly, so whitespace may not end it.
+     */
+    protected function headerName(string $token): string
     {
-        if ($this->strict) {
+        if ($token !== rtrim($token, " \t")) {
             throw ToonException::malformedHeader();
         }
 
-        return null;
+        return $this->parseKey($token);
     }
 
     /**
      * Parse `{a,b{c,d}}` starting at $pos, leaving $pos just past the closing brace.
      *
-     * @return list<array{string, ?array}>|null
+     * @return list<array{string, ?array}>
      */
-    protected function parseFieldGroup(string $content, int &$pos, string $delimiter): ?array
+    protected function parseFieldGroup(string $content, int &$pos, string $delimiter): array
     {
         $pos++;
         $fields = [];
         $names = [];
-        $len = strlen($content);
 
         while (true) {
-            $start = $pos;
+            $end = $this->findUnquoted($content, "{},\t|", $pos);
 
-            if (($content[$pos] ?? '') === '"') {
-                $end = $this->closingQuote($content, $pos);
-
-                if ($end === null) {
-                    throw ToonException::unterminatedString();
-                }
-
-                $name = $this->unescape(substr($content, $pos + 1, $end - $pos - 1));
-                $pos = $end + 1;
-            } else {
-                while ($pos < $len && ! in_array($content[$pos], ['{', '}', $delimiter], true)) {
-                    $pos++;
-                }
-
-                $name = $this->trimSpaces(substr($content, $start, $pos - $start));
-
-                if ($name === '' || strpbrk($name, ",\t|:[]") !== false) {
-                    return null;
-                }
+            if ($end === null) {
+                throw ToonException::malformedHeader();
             }
 
+            $token = substr($content, $pos, $end - $pos);
+
+            if ($this->trimSpaces($token) === '') {
+                throw ToonException::malformedHeader();
+            }
+
+            $pos = $end;
             $children = null;
 
-            if (($content[$pos] ?? '') === '{') {
+            if ($content[$pos] === '{') {
+                $name = $this->headerName($token);
                 $children = $this->parseFieldGroup($content, $pos, $delimiter);
-
-                if ($children === null) {
-                    return null;
-                }
+                $pos += strspn($content, ' ', $pos);
+            } else {
+                $name = $this->parseKey($token);
             }
 
             if (isset($names[$name]) && $this->strict) {
@@ -568,7 +563,7 @@ class ToonDecoder
             }
 
             if ($char !== $delimiter) {
-                return null;
+                throw ToonException::malformedHeader();
             }
 
             $pos++;
@@ -592,38 +587,28 @@ class ToonDecoder
     }
 
     /**
-     * The next line at exactly $depth, handling deeper orphan lines on the way; null once the scope ends.
+     * The next line at exactly $depth; null once the scope ends.
      *
      * @return array{depth: int, content: string, line: int}|null
      */
     protected function nextLineAt(int $depth): ?array
     {
-        while (($line = $this->peek()) !== null && $line['depth'] >= $depth) {
-            if ($line['depth'] === $depth) {
-                return $line;
-            }
+        $line = $this->peek();
 
-            $this->orphan($line);
+        if ($line === null || $line['depth'] < $depth) {
+            return null;
         }
 
-        return null;
+        if ($line['depth'] > $depth) {
+            throw ToonException::indentationJump($line['line']);
+        }
+
+        return $line;
     }
 
     protected function isListItem(string $content): bool
     {
         return $content === '-' || str_starts_with($content, '- ');
-    }
-
-    protected function orphan(array $line): void
-    {
-        $content = $line['content'];
-        $isScalar = ! $this->isListItem($content) && $this->findUnquoted($content, ':') === null;
-
-        if ($this->strict || $isScalar) {
-            throw ToonException::indentationJump($line['line']);
-        }
-
-        $this->pos++;
     }
 
     protected function recordSpan(?int $start): void
@@ -684,7 +669,10 @@ class ToonDecoder
         return $cells;
     }
 
-    protected function findUnquoted(string $content, string $needle, int $offset = 0): ?int
+    /**
+     * The position of the first character from $needles outside quotes.
+     */
+    protected function findUnquoted(string $content, string $needles, int $offset = 0): ?int
     {
         $inQuotes = false;
         $len = strlen($content);
@@ -700,7 +688,7 @@ class ToonDecoder
 
             if ($char === '"') {
                 $inQuotes = ! $inQuotes;
-            } elseif (! $inQuotes && $char === $needle) {
+            } elseif (! $inQuotes && str_contains($needles, $char)) {
                 return $i;
             }
         }
