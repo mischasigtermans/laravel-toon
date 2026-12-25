@@ -3,7 +3,7 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 [![Total Downloads](https://img.shields.io/packagist/dt/mischasigtermans/laravel-toon.svg?style=flat-square)](https://packagist.org/packages/mischasigtermans/laravel-toon)
 
-Laravel TOON brings [TOON](https://toonformat.dev/) to Laravel. TOON encodes JSON in about half the tokens, for data you send to an LLM. The package implements the [TOON v4.4 spec](https://github.com/toon-format/spec/blob/v4.4.0/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
+Laravel TOON brings [TOON](https://toonformat.dev/) to Laravel. TOON writes lists of records as tables, which take about a third fewer tokens than compact JSON when you send them to an LLM. The package implements the [TOON v4.4 spec](https://github.com/toon-format/spec/blob/v4.4.0/SPEC.md), passes its official test suite, and is listed as the [Laravel implementation](https://toonformat.dev/ecosystem/implementations.html).
 
 Building with [Laravel for Rust](https://laravel.com/rust)? [laravel-toon-rust](https://github.com/mischasigtermans/laravel-toon-rust) writes the same TOON.
 
@@ -15,7 +15,7 @@ Requires PHP 8.2 and Laravel 12 or 13.
 composer require mischasigtermans/laravel-toon
 ```
 
-Upgrading from 1.x? The [2.0.0 changelog](CHANGELOG.md#200---2026-11-09) says what changes and how to migrate.
+Upgrading from 2.x? The [3.0.0 changelog](CHANGELOG.md#300---2026-12-26) says what changes. From 1.x, start with the [2.0.0 changelog](CHANGELOG.md#200---2026-11-09), which says how to migrate.
 
 ## Usage
 
@@ -76,6 +76,8 @@ users[3]{id,name,role}:
 ```
 
 That's 124 bytes as JSON and 67 as TOON, 46% smaller. At 10 rows it's 56%, at 50 it's 59%. In a production application, 50 to 1000 records of real data came out 53% to 54% smaller.
+
+Tokens drop less than bytes. In [TOON's benchmark](https://github.com/toon-format/toon/blob/main/benchmarks/results/token-efficiency.md), flat records take 35% fewer tokens than compact JSON and 59% fewer than pretty-printed JSON. Nested data that doesn't fit a table can take more tokens than compact JSON: across the benchmark's mixed datasets TOON takes 2% more.
 
 ## The format
 

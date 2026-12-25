@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [3.0.0] - 2026-12-26
 
 Targets the [TOON v4.4 specification](https://github.com/toon-format/spec/blob/v4.4.0/SPEC.md) and passes all 564 official fixtures.
 
@@ -12,13 +12,18 @@ Targets the [TOON v4.4 specification](https://github.com/toon-format/spec/blob/v
 - Decoding text that isn't valid UTF-8 throws.
 - Large floats encode with their shortest digits: `123456789012345680000`, not `123456789012345683968`.
 - A root string that starts with U+FEFF is quoted, so a decoder doesn't drop that character.
-- `Toon::encode()` keeps a string that holds JSON, such as `'{"a":1}'`, as a string. It used to encode the data inside. To encode that data, pass `json_decode($json)`.
+- `Toon::encode()` keeps a string that holds JSON, such as `'{"a":1}'`, as a string. It used to encode the data inside. To encode that data, pass `json_decode($json)`. Do the same for `Toon::only()`, which returns such a string whole, with every field in it.
 - Encoding a string that isn't valid UTF-8 throws. It used to produce invalid TOON.
+- The README and the Packagist description compare token use with compact JSON. They used to say "about half the tokens of JSON", which holds for flat records against pretty-printed JSON.
 
 **Fixed**
 - Plain objects encode as their public properties, and enums without a value as their name. Both became `null`. An object that contains itself throws.
 - Keys that end in a newline are quoted. They used to break the output.
-- `Toon::only()` filters collections, models and other objects. It used to ignore your keys for those and encode every field, so one you left out, such as `password`, could end up in the output. Attributes in a model's `$hidden` stayed out.
+
+## [2.0.2] - 2026-12-26
+
+**Fixed**
+- `Toon::only()` filters collections, models, other objects and JSON strings. It used to ignore your keys for those and encode every field, so one you left out, such as `password`, could end up in the output. Attributes in a model's `$hidden` stayed out.
 
 ## [2.0.1] - 2026-12-03
 
