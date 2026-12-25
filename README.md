@@ -130,7 +130,7 @@ php artisan vendor:publish --tag=toon-config
 
 - Objects decode to associative arrays. PHP casts integer-like keys, such as `"42"`, to `int`, and an empty object decodes to `[]`.
 - Integers beyond `PHP_INT_MAX` decode as `float`.
-- `DateTimeInterface` encodes as an ISO 8601 string, `BackedEnum` as its value, `Arrayable`, `Traversable` and `JsonSerializable` as their array form, and `Stringable` as its string.
+- `DateTimeInterface` encodes as an ISO 8601 string, `BackedEnum` as its value and any other enum as its name. `Arrayable`, `Traversable` and `JsonSerializable` encode as their array form, `Stringable` as its string, and any other object as its public properties.
 - In non-strict mode, each leading tab counts as one indentation level.
 
 ## Testing

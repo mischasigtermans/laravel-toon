@@ -73,6 +73,16 @@ class ToonException extends RuntimeException
         return new self("Unexpected content on line {$line} after the root value");
     }
 
+    public static function circularReference(string $class): self
+    {
+        return new self("Cannot encode {$class}: it contains itself");
+    }
+
+    public static function invalidUtf8(): self
+    {
+        return new self('Text is not valid UTF-8');
+    }
+
     public static function contentAfterQuote(): self
     {
         return new self('Unexpected characters after closing quote');

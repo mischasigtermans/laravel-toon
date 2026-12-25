@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+**Changed**
+- `Toon::encode()` keeps a string that holds JSON, such as `'{"a":1}'`, as a string. It used to encode the data inside. To encode that data, pass `json_decode($json)`.
+- Encoding a string that isn't valid UTF-8 throws. It used to produce invalid TOON.
+
+**Fixed**
+- Plain objects encode as their public properties, and enums without a value as their name. Both became `null`. An object that contains itself throws.
+- Keys that end in a newline are quoted. They used to break the output.
+
 ## [2.0.1] - 2026-12-03
 
 **Changed**

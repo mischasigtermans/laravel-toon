@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
+use MischaSigtermans\Toon\Exceptions\ToonException;
 use MischaSigtermans\Toon\Facades\Toon;
 
 it('encodes simple key-value pairs', function () {
@@ -377,6 +378,80 @@ it('encodes backed enums as their value', function () {
     expect(Toon::encode(['status' => ToonTestStatus::Active]))->toBe('status: active');
 });
 
+it('encodes enums without a value as their name', function () {
+    expect(Toon::encode(['suit' => ToonTestSuit::Hearts]))->toBe('suit: Hearts');
+});
+
+it('encodes the public properties of plain objects', function () {
+    $rows = [
+        new ToonTestPoint(1, new ToonTestLabel('a')),
+        new ToonTestPoint(2, new ToonTestLabel('b')),
+    ];
+
+    expect(Toon::encode(['points' => $rows]))->toBe("points[2]{x,label{text}}:\n  1,a\n  2,b");
+});
+
+it('encodes what jsonSerialize returns when that is an object', function () {
+    $value = new class implements JsonSerializable
+    {
+        public function jsonSerialize(): object
+        {
+            return new ToonTestLabel('a');
+        }
+    };
+
+    expect(Toon::encode(['label' => $value]))->toBe("label:\n  text: a");
+});
+
+it('encodes an object that serializes to itself by its public properties', function () {
+    $value = new class implements JsonSerializable
+    {
+        public int $id = 1;
+
+        public function jsonSerialize(): static
+        {
+            return $this;
+        }
+    };
+
+    expect(Toon::encode($value))->toBe('id: 1');
+});
+
+it('refuses objects that contain themselves', function () {
+    $node = new ToonTestNode;
+    $node->next = $node;
+
+    expect(fn () => Toon::encode($node))->toThrow(ToonException::class, 'contains itself');
+
+    $node->next = null;
+
+    expect(Toon::encode($node))->toBe('next: null');
+});
+
+it('encodes the same object twice when it does not contain itself', function () {
+    $label = new ToonTestLabel('a');
+
+    expect(Toon::encode([$label, $label]))->toBe("[2]{text}:\n  a\n  a");
+});
+
+it('quotes keys that end in a newline', function () {
+    $data = ["line\n" => 1, 'rows' => [["id\n" => 1]]];
+
+    $toon = Toon::encode($data);
+
+    expect($toon)->toBe("\"line\\n\": 1\nrows[1]{\"id\\n\"}:\n  1");
+    expect(Toon::decode($toon))->toBe($data);
+});
+
+it('keeps strings that hold JSON as strings', function (string $json) {
+    expect(Toon::decode(Toon::encode($json)))->toBe($json);
+})->with(['{"a":1}', '[1,2]', ' []']);
+
+it('refuses strings that are not valid UTF-8', function () {
+    expect(fn () => Toon::encode(['name' => "\xff"]))->toThrow(ToonException::class, 'UTF-8');
+    expect(fn () => Toon::encode(["\xff" => 1]))->toThrow(ToonException::class, 'UTF-8');
+});
+
 it('truncates long strings', function () {
     config(['toon.truncate_strings' => 20]);
 
@@ -487,4 +562,24 @@ it('encodes an Eloquent model via toToon macro', function () {
 enum ToonTestStatus: string
 {
     case Active = 'active';
+}
+
+enum ToonTestSuit
+{
+    case Hearts;
+}
+
+class ToonTestLabel
+{
+    public function __construct(public string $text) {}
+}
+
+class ToonTestPoint
+{
+    public function __construct(public int $x, public ToonTestLabel $label, protected string $secret = 'hidden') {}
+}
+
+class ToonTestNode
+{
+    public ?ToonTestNode $next = null;
 }

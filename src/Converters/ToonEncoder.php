@@ -10,9 +10,11 @@ use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Config;
 use JsonSerializable;
+use MischaSigtermans\Toon\Exceptions\ToonException;
 use stdClass;
 use Stringable;
 use Traversable;
+use UnitEnum;
 
 class ToonEncoder
 {
@@ -38,6 +40,9 @@ class ToonEncoder
 
     protected array $indentCache = [];
 
+    /** @var array<int, true> Ids of the plain objects being normalized, to catch one that contains itself. */
+    protected array $ancestors = [];
+
     public function __construct(?array $config = null)
     {
         $config ??= Config::get('toon', []);
@@ -59,15 +64,17 @@ class ToonEncoder
 
     public function encode(mixed $input): string
     {
-        if (is_string($input) && $this->looksLikeJson($input)) {
-            $decoded = json_decode($input, false);
-            if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_object($decoded))) {
-                $input = $decoded;
-            }
+        $toon = $this->encodeRoot($this->normalize($input));
+
+        if (! mb_check_encoding($toon, 'UTF-8')) {
+            throw ToonException::invalidUtf8();
         }
 
-        $value = $this->normalize($input);
+        return $toon;
+    }
 
+    protected function encodeRoot(mixed $value): string
+    {
         if ($this->isPrimitive($value)) {
             return $this->encodePrimitive($value);
         }
@@ -104,22 +111,16 @@ class ToonEncoder
             return $value->value;
         }
 
-        if ($value instanceof stdClass) {
-            $value = (array) $value;
-
-            if ($value === []) {
-                return new stdClass;
-            }
-
-            return $this->normalizeObject($value);
-        }
-
         if ($value instanceof Arrayable) {
             $value = $value->toArray();
         } elseif ($value instanceof Traversable) {
             $value = iterator_to_array($value);
         } elseif ($value instanceof JsonSerializable) {
-            $value = $value->jsonSerialize();
+            $serialized = $value->jsonSerialize();
+
+            if ($serialized !== $value) {
+                return $this->normalize($serialized);
+            }
         }
 
         if (is_array($value)) {
@@ -132,7 +133,28 @@ class ToonEncoder
             return (string) $value;
         }
 
-        return is_object($value) ? null : $value;
+        if ($value instanceof UnitEnum) {
+            return $value->name;
+        }
+
+        return is_object($value) ? $this->normalizeProperties($value) : $value;
+    }
+
+    protected function normalizeProperties(object $object): array|stdClass
+    {
+        $id = spl_object_id($object);
+
+        if (isset($this->ancestors[$id])) {
+            throw ToonException::circularReference($object::class);
+        }
+
+        $this->ancestors[$id] = true;
+
+        try {
+            return $this->normalizeObject(get_object_vars($object));
+        } finally {
+            unset($this->ancestors[$id]);
+        }
     }
 
     protected function normalizeObject(array $object): array|stdClass
@@ -495,7 +517,7 @@ class ToonEncoder
     {
         $key = (string) ($this->keyAliases[$key] ?? $key);
 
-        return preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/', $key) ? $key : $this->quote($key);
+        return preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $key) ? $key : $this->quote($key);
     }
 
     protected function shouldOmitValue(mixed $val): bool
@@ -539,12 +561,5 @@ class ToonEncoder
     protected function looksLikeIsoDate(string $s): bool
     {
         return (bool) preg_match('/^\d{4}-\d{2}-\d{2}([T\s]\d{2}:\d{2}(:\d{2})?)?/', $s);
-    }
-
-    protected function looksLikeJson(string $s): bool
-    {
-        $s = trim($s);
-
-        return $s !== '' && (str_starts_with($s, '{') || str_starts_with($s, '['));
     }
 }
