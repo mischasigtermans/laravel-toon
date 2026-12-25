@@ -66,6 +66,14 @@ it('only works with nested data', function () {
     expect($toon)->not->toContain('email');
 });
 
+it('only filters collections and objects', function (mixed $data) {
+    expect(Toon::only($data, ['id']))->toBe("[2]{id}:\n  1\n  2");
+})->with([
+    'collection of arrays' => fn () => collect([['id' => 1, 'password' => 'a'], ['id' => 2, 'password' => 'b']]),
+    'array of collections' => fn () => [collect(['id' => 1, 'password' => 'a']), collect(['id' => 2, 'password' => 'b'])],
+    'array of objects' => fn () => [(object) ['id' => 1, 'password' => 'a'], (object) ['id' => 2, 'password' => 'b']],
+]);
+
 it('only handles missing keys gracefully', function () {
     $data = [
         'id' => 1,

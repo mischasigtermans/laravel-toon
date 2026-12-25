@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 **Fixed**
 - Plain objects encode as their public properties, and enums without a value as their name. Both became `null`. An object that contains itself throws.
 - Keys that end in a newline are quoted. They used to break the output.
+- `Toon::only()` filters collections, models and other objects. It returned them with every key, including ones you left out such as `password`.
 
 ## [2.0.1] - 2026-12-03
 

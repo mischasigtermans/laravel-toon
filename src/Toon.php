@@ -50,7 +50,7 @@ class Toon
      */
     public function only(mixed $data, array $keys): string
     {
-        $filtered = $this->filterKeys($data, $keys);
+        $filtered = $this->filterKeys($this->encoder->normalize($data), $keys);
 
         return $this->encode($filtered);
     }
