@@ -7,8 +7,8 @@ All notable changes to this project will be documented in this file.
 Targets the [TOON v4.4 specification](https://github.com/toon-format/spec/blob/v4.4.0/SPEC.md) and passes all 564 official fixtures.
 
 **Changed**
-- Non-strict decoding recovers only from what the spec names: wrong lengths, duplicate keys, uneven or tab indentation, blank lines, and a nested block that is indented too deep. It now throws on malformed headers, wrong row widths, trailing content and lines that belong to nothing. It used to skip or guess those.
-- Strict decoding accepts any field name in a header, such as `{2key,a:b}`, and spaces around field names. A space between a field name and its nested group throws.
+- Non-strict decoding recovers only from what the spec names: wrong lengths, duplicate keys, uneven or tab indentation, blank lines, and a nested block that is indented too deep. It now throws on malformed headers, wrong row widths, content after the root value and lines nested under a plain value. It used to skip or guess those.
+- Decoding accepts an unquoted field name with a colon in a header, such as `{id,a:b}`, and spaces around quoted field names and nested groups. A space between a field name and its nested group throws.
 - Decoding text that isn't valid UTF-8 throws.
 - Large floats encode with their shortest digits: `123456789012345680000`, not `123456789012345683968`.
 - A root string that starts with U+FEFF is quoted, so a decoder doesn't drop that character.
@@ -18,7 +18,7 @@ Targets the [TOON v4.4 specification](https://github.com/toon-format/spec/blob/v
 **Fixed**
 - Plain objects encode as their public properties, and enums without a value as their name. Both became `null`. An object that contains itself throws.
 - Keys that end in a newline are quoted. They used to break the output.
-- `Toon::only()` filters collections, models and other objects. It returned them with every key, including ones you left out such as `password`.
+- `Toon::only()` filters collections, models and other objects. It used to ignore your keys for those and encode every field, so one you left out, such as `password`, could end up in the output. Attributes in a model's `$hidden` stayed out.
 
 ## [2.0.1] - 2026-12-03
 
