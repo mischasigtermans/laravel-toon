@@ -50,9 +50,18 @@ class Toon
      */
     public function only(mixed $data, array $keys): string
     {
-        $filtered = $this->filterKeys($data, $keys);
+        $data = $this->encoder->normalize($data);
 
-        return $this->encode($filtered);
+        // encode() reads a string that holds JSON as data, so it has to be filtered first.
+        if (is_string($data)) {
+            $json = json_decode($data);
+
+            if (is_array($json) || is_object($json)) {
+                $data = $this->encoder->normalize($json);
+            }
+        }
+
+        return $this->encode($this->filterKeys($data, $keys));
     }
 
     /**

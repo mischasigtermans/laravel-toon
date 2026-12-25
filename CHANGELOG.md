@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.2] - 2026-12-26
+
+**Fixed**
+- `Toon::only()` filters collections, models, other objects and JSON strings. It used to ignore your keys for those and encode every field, so one you left out, such as `password`, could end up in the output. Attributes in a model's `$hidden` stayed out.
+
 ## [2.0.1] - 2026-12-03
 
 **Changed**

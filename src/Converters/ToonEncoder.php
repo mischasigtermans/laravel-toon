@@ -94,7 +94,7 @@ class ToonEncoder
      * Normalize host values into the JSON model: lists and associative arrays,
      * with an empty object kept as stdClass so it stays distinct from an empty array.
      */
-    protected function normalize(mixed $value): mixed
+    public function normalize(mixed $value): mixed
     {
         if ($value instanceof DateTimeInterface) {
             return $value;
